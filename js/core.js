@@ -7,11 +7,11 @@ const key = p => p.join('.');
 
 /* ---- situations de départ ---- */
 const FORMS = {
-  btn40: { n: 'Bouton contre grosse blinde', s: 'BTN contre BB', bb: 40, seats: 6, pos: ['BB', 'BTN'], pre: [['BTN', 'relance à 2,2'], ['BB', 'paie']] },
-  btn20: { n: 'Bouton contre grosse blinde', s: 'BTN contre BB', bb: 20, seats: 6, pos: ['BB', 'BTN'], pre: [['BTN', 'relance à 2'], ['BB', 'paie']] },
-  utg40: { n: 'UTG contre grosse blinde', s: 'UTG contre BB', bb: 40, seats: 6, pos: ['BB', 'UTG'], pre: [['UTG', 'relance à 2,2'], ['BB', 'paie']] },
-  '3bet40': { n: 'Pot sur-relancé', s: 'BB sur-relance BTN', bb: 40, seats: 6, pos: ['BB', 'BTN'], pre: [['BTN', 'relance à 2,2'], ['BB', 'sur-relance à 9,5'], ['BTN', 'paie']] },
-  hu20: { n: 'Heads-up', s: 'Heads-up', bb: 20, seats: 2, pos: ['BB', 'BTN'], pre: [['BTN', 'relance à 2'], ['BB', 'paie']] },
+  btn40: { n: 'Button vs big blind', s: 'BTN vs BB', bb: 40, seats: 6, pos: ['BB', 'BTN'], pre: [['BTN', 'opens to 2.2'], ['BB', 'calls']] },
+  btn20: { n: 'Button vs big blind', s: 'BTN vs BB', bb: 20, seats: 6, pos: ['BB', 'BTN'], pre: [['BTN', 'opens to 2'], ['BB', 'calls']] },
+  utg40: { n: 'UTG vs big blind', s: 'UTG vs BB', bb: 40, seats: 6, pos: ['BB', 'UTG'], pre: [['UTG', 'opens to 2.2'], ['BB', 'calls']] },
+  '3bet40': { n: '3-bet pot', s: 'BB 3-bet vs BTN', bb: 40, seats: 6, pos: ['BB', 'BTN'], pre: [['BTN', 'opens to 2.2'], ['BB', '3-bets to 9.5'], ['BTN', 'calls']] },
+  hu20: { n: 'Heads-up', s: 'Heads-up', bb: 20, seats: 2, pos: ['BB', 'BTN'], pre: [['BTN', 'opens to 2'], ['BB', 'calls']] },
 };
 
 /* ---- bibliothèque ---- */
@@ -20,7 +20,7 @@ const index = () => IDXP = IDXP || fetch('lib/index.json').then(r => r.json());
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 async function loadPack(f) {
   if (packs.has(f)) return packs.get(f);
-  const pr = fetch('lib/' + f).then(r => { if (!r.ok) throw new Error('fichier absent'); return r.json(); }).then(j => {
+  const pr = fetch('lib/' + f).then(r => { if (!r.ok) throw new Error('missing file'); return r.json(); }).then(j => {
     const ks = j.k.map(s => new Uint16Array(bytes(s).buffer)), d = bytes(j.d), dv = new DataView(d.buffer);
     return { b: j.b, ex: j.ex, ks, nodes: j.n.map(n => ({ p: n.p, pl: n.pl, a: n.a, o: n.o })), d, dv };
   });
@@ -45,14 +45,14 @@ async function libSource(form, fi, pm) {
 }
 function block(w, cards) { const o = Float32Array.from(w); for (let k = 0; k < NC; k++) if (cards.includes(C1[k]) || cards.includes(C2[k])) o[k] = 0; return o; }
 /* situation libre : 4 ou 5 cartes au tableau */
-function freeSource({ board, W, pot, st, pos, rich }) { return { id: ++srcId, form: null, board: board.slice(), W: W.map(w => block(w, board)), pot, st, s0: board.length - 3, nodes: null, pos: pos || ['Hors position', 'En position'], rich }; }
+function freeSource({ board, W, pot, st, pos, rich }) { return { id: ++srcId, form: null, board: board.slice(), W: W.map(w => block(w, board)), pot, st, s0: board.length - 3, nodes: null, pos: pos || ['OOP', 'IP'], rich }; }
 
 /* ---- solveurs en arrière-plan ---- */
 let seq = 0; const pool = { 1: [], 2: [] };
 function mkWorker() {
   const w = new Worker('js/worker.js'), wait = new Map(); const o = { key: null, used: 0, w, wait };
   w.onmessage = e => { const m = e.data, q = wait.get(m.id); if (!q) return; if (m.prog != null) return q.prog && q.prog(m); wait.delete(m.id); m.err ? q.no(new Error(m.err)) : q.ok(m.r); };
-  w.onerror = () => { for (const q of wait.values()) q.no(new Error('solveur indisponible')); wait.clear(); };
+  w.onerror = () => { for (const q of wait.values()) q.no(new Error('solver unavailable')); wait.clear(); };
   o.call = (msg, prog) => new Promise((ok, no) => { const id = ++seq; wait.set(id, { ok, no, prog }); w.postMessage({ id, ...msg }); });
   return o;
 }
@@ -95,16 +95,16 @@ const view = (s, l, st, path) => memo('V' + lkey(s, l, st, path), async () => {
 });
 
 /* ---- actions lisibles ---- */
-const nf = (x, d = 1) => (Math.abs(x) < .05 && d === 1 ? 0 : x).toLocaleString('fr-FR', { maximumFractionDigits: d, minimumFractionDigits: 0 });
+const nf = (x, d = 1) => (Math.abs(x) < .05 && d === 1 ? 0 : x).toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: 0 });
 function acts(v) {
   if (v.pre) return v.acts;
   const me = v.c[v.pl], op = v.c[1 - v.pl], tc = op - me, pot = v.pot0 + v.c[0] + v.c[1]; let nb = 0; const sizes = v.a.filter(a => a >= 0 && a > op + .005).length;
   return v.a.map((a, i) => {
     if (a < 0) return { i, t: 'f', n: 'Fold', d: '', col: 'f' };
     if (Math.abs(a - op) < .006) return tc > .005 ? { i, t: 'c', n: 'Call', d: nf(tc), amt: tc, col: 'c' } : { i, t: 'x', n: 'Check', d: '', amt: 0, col: 'c' };
-    const j = nb++; if (a >= v.st0 - .02) return { i, t: 'a', n: 'Tapis', d: nf(a - me), amt: a - me, col: 'a' };
+    const j = nb++; if (a >= v.st0 - .02) return { i, t: 'a', n: 'All-in', d: nf(a - me), amt: a - me, col: 'a' };
     const col = 'b' + (sizes === 1 ? 2 : j + 1);
-    return tc > .005 ? { i, t: 'r', n: 'Relance', d: nf(a), amt: a - me, col } : { i, t: 'b', n: 'Mise ' + Math.round((a - me) / pot * 100) + ' %', d: nf(a - me), amt: a - me, col };
+    return tc > .005 ? { i, t: 'r', n: 'Raise', d: nf(a), amt: a - me, col } : { i, t: 'b', n: 'Bet ' + Math.round((a - me) / pot * 100) + '%', d: nf(a - me), amt: a - me, col };
   });
 }
 const potOf = v => v.pot0 + v.c[0] + v.c[1];
@@ -124,7 +124,7 @@ function totals(v, p = v.pl) { // fréquences de la range entière
 }
 
 /* ---- verdict ---- */
-const GR = [{ n: 'Gaffe', k: 'g0' }, { n: 'Erreur', k: 'g1' }, { n: 'Imprécision', k: 'g2' }, { n: 'Correct', k: 'g3' }, { n: 'Meilleur coup', k: 'g4' }];
+const GR = [{ n: 'Blunder', k: 'g0' }, { n: 'Mistake', k: 'g1' }, { n: 'Inaccuracy', k: 'g2' }, { n: 'Good', k: 'g3' }, { n: 'Best move', k: 'g4' }];
 function judge(v, k, i) {
   if (v.pre) return v.judge(i);
   const na = v.a.length, E = [], F = []; for (let a = 0; a < na; a++) { E.push(v.E[a * NC + k]); F.push(v.S[a * NC + k]); }
@@ -174,7 +174,7 @@ async function newHand(spot, hard) {
       recent.push(spot.form + fi); if (recent.length > Math.min(12, nf_ / 2)) recent.shift(); return h;
     }
   }
-  throw new Error('aucune main trouvée');
+  throw new Error('no hand found');
 }
 function close_(v, k) { const f = [], e = []; for (let a = 0; a < v.a.length; a++) { f.push(v.S[a * NC + k]); e.push(v.E[a * NC + k]); } const s = [...e].sort((x, y) => y - x); return Math.max(...f) < .93 || (s[0] - s[1]) / potOf(v) < .08; }
 /* avance jusqu'à la prochaine décision du joueur ou la fin, et ajoute une image de la situation */

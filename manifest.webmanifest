@@ -1,7 +1,7 @@
 {
- "name": "Simulateur poker",
- "short_name": "Simulateur",
- "lang": "fr",
+ "name": "Poker Trainer",
+ "short_name": "Poker Trainer",
+ "lang": "en",
  "id": "./",
  "start_url": "./",
  "scope": "./",

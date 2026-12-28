@@ -9,7 +9,7 @@ let db = null, ready = false, dirty = false, timer; const boot = St.d.ts || 0, t
 const say = t => { const e = document.getElementById('sync'); if (e) e.textContent = t; };
 const plain = x => JSON.parse(JSON.stringify(x));
 let chain = Promise.resolve();
-const put = f => { chain = chain.then(f).then(() => say('Progression enregistrée.')).catch(e => { console.warn(e); say('Enregistrement en ligne impossible pour le moment, la copie locale est à jour.'); }); };
+const put = f => { chain = chain.then(f).then(() => say('Progress saved.')).catch(e => { console.warn(e); say('Could not save online right now. Your copy on this device is up to date.'); }); };
 function flush() { clearTimeout(timer); dirty = false; const c = plain(St.d); put(() => db.doc('trainer/v2').set(c)); }
 function save() { St.d.ts = Date.now(); LS.set('v2', St.d); if (!ready) return; dirty = true; clearTimeout(timer); timer = setTimeout(flush, 900); }
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && ready && dirty) flush(); });
@@ -42,19 +42,19 @@ St.load = async t => { // ajoute sans rien effacer ; renvoie ce qui a été repr
   LS.set('hands', St.hands); LS.set('ranges', St.ranges); save(); return { dec: add.length, hands: nh, ranges: nr };
 };
 St.init = async () => {
-  const local = 'Progression gardée sur cet appareil.';
+  const local = 'Progress saved on this device.';
   if (!root.claude || !root.claude.use) return say(local);
   try {
     db = await root.claude.use('db'); if (!db) return say(local);
     const [a, o, b, c] = await Promise.all([db.doc('trainer/v2').get(), db.doc('trainer/progress').get(), db.collection('errors').get(), db.collection('ranges').get()]);
-    if ([a, o, b, c].some(x => x.metadata && x.metadata.fromCache)) return say('Hors ligne : progression gardée sur cet appareil.');
+    if ([a, o, b, c].some(x => x.metadata && x.metadata.fromCache)) return say('Offline: progress saved on this device.');
     let ahead = false;
     if (a.exists) { const d = Object.assign(blank(), plain(a.data())); d.set = Object.assign(blank().set, d.set); if (boot > (d.ts || 0)) ahead = true; else { for (const x of pend) addDec(d, x); St.d = d; } }
     if (o.exists) { St.old = plain(o.data()); LS.set('prog', St.old); if (!a.exists && !St.d.ts && St.old.pause) St.d.set.pause = true; }
     const mix = (loc, snap, col) => { const m = new Map(snap.docs.map(x => { const v = plain(x.data()); return [v.id, v]; })); for (const l of loc) if (!m.has(l.id) && (l.ts > t0 || (!a.exists && !snap.docs.length))) { m.set(l.id, l); put(() => db.doc(col + '/' + l.id).set(plain(l))); } return [...m.values()]; };
     St.hands = mix(St.hands, b, 'errors').sort((x, y) => y.ts - x.ts); St.ranges = mix(St.ranges, c, 'ranges').sort((x, y) => x.ts - y.ts);
     ready = true; LS.set('v2', St.d); LS.set('hands', St.hands); LS.set('ranges', St.ranges);
-    if (pend.length || ahead || (!a.exists && St.d.ts)) save(); say('Progression enregistrée.'); St.on();
+    if (pend.length || ahead || (!a.exists && St.d.ts)) save(); say('Progress saved.'); St.on();
   } catch (e) { console.warn(e); say(local); }
 };
 root.Store = St;
